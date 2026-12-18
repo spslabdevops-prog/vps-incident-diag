@@ -1,0 +1,13 @@
+# Diagnostic reports and temporary files
+*.log
+*.tmp
+health_report_*.txt
+health_report_*.md
+.DS_Store
+
+# Never commit secrets or credentials
+.env
+.env.*
+*.key
+*.pem
+*.crt
