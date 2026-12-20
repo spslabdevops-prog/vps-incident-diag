@@ -16,10 +16,12 @@ In production hosting environments (Ubuntu/Debian, aaPanel, Nginx/Apache, PHP-FP
 ## Safety Guarantees
 
 - **100% Read-Only against services & configuration**: Never restarts services, edits configs, or deletes files.
-- **Zero external dependencies**: Pure Bash + standard Linux coreutils (`df`, `du`, `free`, `ps`, `systemctl`, `grep`, `awk`).
+- **Zero external dependencies**: Pure Bash (`health_check.sh`) and 100% Python 3 stdlib (`diag.py`) using standard Linux coreutils (`df`, `du`, `free`, `ps`, `systemctl`, `grep`, `awk`).
 - **Predictable exit codes**: Returns `0` when healthy and `1` when one or more `[ALERT]` thresholds are breached.
 
 ## Quick Start
+
+### 1. Bash Triage Script (`health_check.sh`)
 
 ```bash
 chmod +x health_check.sh
@@ -34,6 +36,23 @@ Custom thresholds and output path:
 
 Reports are printed to `stdout` and archived to `/tmp/health_report_<host>_<timestamp>.txt`.
 
+### 2. Python 3 Diagnostic CLI (`diag.py` v1.1.0 — Zero Dependencies)
+
+```bash
+chmod +x diag.py
+# Paste-ready Markdown for incident tickets (with IP/hostname masking)
+python3 diag.py --format markdown --redact
+
+# Structured JSON for automation / CI integration
+python3 diag.py --format json --log-lines 2000 --output /tmp/diag.json
+```
+
+Run unit tests locally (pure Python stdlib `unittest`):
+
+```bash
+python3 -m unittest discover -s tests -v
+```
+
 ## What It Checks
 
 1. **CPU & Load Average**: Compares 1m/5m/15m load against vCPU count.
@@ -43,10 +62,13 @@ Reports are printed to `stdout` and archived to `/tmp/health_report_<host>_<time
 5. **Systemd & Web/DB Stack**: Lists failed units and checks `nginx`, `apache2`/`httpd`, `mariadb`/`mysql`, `docker`, `caddy`, and all `php*fpm*` units.
 6. **Docker Health**: Detects `unhealthy`, `restarting`, or non-zero `exited` containers.
 7. **Web / PHP-FPM / DB Log Signals**: Checks slow-query log growth, PHP-FPM `max_children`/`SIGKILL` saturation markers, and recent `5xx` spikes.
+8. **Apache / Nginx `:443` Default VirtualHost Audit (`diag.py`)**: Inspects `apachectl -S` / `httpd -S` / `nginx -T` to flag missing `:443` catch-all blocks that leak bare-IP bot scans into the first alphabetical tenant.
+9. **PHP-FPM Systemd `OOMPolicy` & `Restart` Audit (`diag.py`)**: Detects `OOMPolicy=stop` or `Restart=no` across `php*fpm*.service` units.
+10. **Top 404/5xx Offending IPs & Read-Only Hygiene (`diag.py`)**: Ranks Top 5 `404`/`5xx` client IPs from recent access logs (with optional `--redact` masking) and checks shell profiles for suspicious `NODE_OPTIONS` hooks or `0-byte` `index.php` / `wp-config.php` files.
 
 ## Roadmap
 
 - [x] **v1.0**: Read-only Bash triage script (`health_check.sh`) covering OOM-kill, Swap, Disk/Inode, systemd, Docker, and Web/DB log signals.
-- [ ] **v1.1**: Python diagnostic engine (`diag.py`) with Markdown/JSON output and Apache/Nginx default `:443` vhost audit.
+- [x] **v1.1**: Zero-dependency Python 3 diagnostic CLI (`diag.py`) with `text`/`markdown`/`json` output, `--redact`, Apache/Nginx `:443` default vhost audit, PHP-FPM `OOMPolicy` checks, Top 404/5xx IP ranking, and `unittest` suite.
 - [ ] **v1.2**: Prometheus + Node Exporter + cAdvisor + Grafana alert rules (`predict_linear` disk alerts, OOM & container restart alerts).
 - [ ] **v2.0**: Ansible role for multi-node rollout and DR verification.
